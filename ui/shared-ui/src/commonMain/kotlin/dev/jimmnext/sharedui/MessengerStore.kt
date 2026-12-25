@@ -34,7 +34,10 @@ data class LoginConnectionRequest(
 
 @Immutable
 data class MessageUi(
-    val id: String,
+    /** Гарантированно уникальный ключ для LazyColumn (боты icq.jimm.online шлют cookie = 0000000000000000). */
+    val uid: String,
+    /** Протокольный cookie/ID для матчинга SERVER_ACK. */
+    val protocolMsgId: String,
     val outgoing: Boolean,
     val text: String,
     val protocolId: ProtocolId,
@@ -98,6 +101,7 @@ data class MessengerUiState(
 class MessengerStore(
     private val scope: CoroutineScope,
     private val adapterFactory: (LoginConnectionRequest, onLabLine: (String) -> Unit) -> ProtocolAdapter,
+    private val timeLabelProvider: () -> String = { "сейчас" },
 ) {
     private val _state = MutableStateFlow(MessengerUiState())
     val state: StateFlow<MessengerUiState> = _state.asStateFlow()
@@ -204,14 +208,14 @@ class MessengerStore(
                 activeContactId = alexPeer.rawAddress,
                 messagesByContact = mapOf(
                     alexPeer.rawAddress to listOf(
-                        MessageUi("d1", false, "Привет! Это живой Compose Multiplatform клиент JimmNext на Neo-Jimm Pro Dark.", ProtocolId.OSCAR, "14:01"),
-                        MessageUi("d2", true, "Отлично! Кликни по аватарке сверху — откроется карточка контакта, а слева есть ⚙ Настройки и Lab.", ProtocolId.OSCAR, "14:02", ackLevel = 2, tags = listOf("🤝 Договорённость")),
+                        MessageUi("demo-1", "demo-1", false, "Привет! Это живой Compose Multiplatform клиент JimmNext на Neo-Jimm Pro Dark.", ProtocolId.OSCAR, "14:01"),
+                        MessageUi("demo-2", "demo-2", true, "Отлично! Кликни по аватарке сверху — откроется карточка контакта, а слева есть ⚙ Настройки и Lab.", ProtocolId.OSCAR, "14:02", ackLevel = 2, tags = listOf("🤝 Договорённость")),
                     ),
                     katePeer.rawAddress to listOf(
-                        MessageUi("k1", false, "LAN/BLE Mesh готов к работе без интернета ✨", ProtocolId.MESH, "13:50"),
+                        MessageUi("demo-3", "demo-3", false, "LAN/BLE Mesh готов к работе без интернета ✨", ProtocolId.MESH, "13:50"),
                     ),
                     qipPeer.rawAddress to listOf(
-                        MessageUi("q1", false, "О-оу! Проверка совместимости со старым QIP 2005 (CP1251).", ProtocolId.OSCAR, "12:15"),
+                        MessageUi("demo-4", "demo-4", false, "О-оу! Проверка совместимости со старым QIP 2005 (CP1251).", ProtocolId.OSCAR, "12:15"),
                     ),
                 ),
                 labLines = listOf(
@@ -231,13 +235,14 @@ class MessengerStore(
         if (clean.isEmpty()) return
 
         val route = active.routes.getOrElse(active.activeRouteIndex) { active.peerId }
-        val localId = "local-${localMsgCounter++}"
+        val localUid = "msg-${localMsgCounter++}"
         val msg = MessageUi(
-            id = localId,
+            uid = localUid,
+            protocolMsgId = localUid,
             outgoing = true,
             text = clean,
             protocolId = route.protocolId,
-            timeLabel = "сейчас",
+            timeLabel = timeLabelProvider(),
             ackLevel = if (cur.isDemoMode) 2 else 0,
         )
         appendMessage(active.id, msg)
@@ -249,12 +254,12 @@ class MessengerStore(
                     OutboundMessage(
                         accountId = liveAdapter.accountId,
                         peerId = route,
-                        clientMessageId = ClientMessageId(localId),
+                        clientMessageId = ClientMessageId(localUid),
                         text = clean,
                     )
                 )
                 res.onSuccess { cookieId ->
-                    updateMessageIdAndAck(active.id, localId, cookieId.value, ackLevel = 1)
+                    updateMessageCookieAndAck(active.id, localUid, cookieId.value, ackLevel = 1)
                 }.onFailure { err ->
                     appendLabLine("! SEND FAILED: ${err.message}")
                 }
@@ -294,9 +299,9 @@ class MessengerStore(
             if (c.id == id && routeIndex in c.routes.indices) c.copy(activeRouteIndex = routeIndex) else c
         })
     }
-    fun toggleMessageTag(contactId: String, messageId: String, tag: String) = _state.update { st ->
+    fun toggleMessageTag(contactId: String, messageUid: String, tag: String) = _state.update { st ->
         val list = st.messagesByContact[contactId].orEmpty().map { m ->
-            if (m.id != messageId) m
+            if (m.uid != messageUid) m
             else m.copy(tags = if (tag in m.tags) m.tags - tag else m.tags + tag)
         }
         st.copy(messagesByContact = st.messagesByContact + (contactId to list))
@@ -330,7 +335,7 @@ class MessengerStore(
                         displayName = rc.displayName.ifBlank { rc.peerId.rawAddress },
                         groupId = rc.groupId ?: "all",
                     )
-                }
+                }.distinctBy { it.id }
                 _state.update { st ->
                     st.copy(
                         folders = folders,
@@ -359,19 +364,20 @@ class MessengerStore(
                 appendMessage(
                     senderId,
                     MessageUi(
-                        id = event.clientMessageId.value,
+                        uid = "msg-${localMsgCounter++}",
+                        protocolMsgId = event.clientMessageId.value,
                         outgoing = false,
                         text = event.text,
                         protocolId = event.sender.protocolId,
-                        timeLabel = if (event.isOffline) "offline" else "сейчас",
+                        timeLabel = if (event.isOffline) "offline" else timeLabelProvider(),
                     ),
                 )
             }
             is TransportEvent.MessageAcked -> {
-                updateMessageIdAndAck(
+                updateMessageCookieAndAck(
                     contactId = event.peer.rawAddress,
-                    oldId = event.clientMessageId.value,
-                    newId = event.clientMessageId.value,
+                    uidOrCookie = event.clientMessageId.value,
+                    newCookie = event.clientMessageId.value,
                     ackLevel = if (event.deliveredToClient) 2 else 1,
                 )
             }
@@ -399,10 +405,12 @@ class MessengerStore(
         }
     }
 
-    private fun updateMessageIdAndAck(contactId: String, oldId: String, newId: String, ackLevel: Int) {
+    private fun updateMessageCookieAndAck(contactId: String, uidOrCookie: String, newCookie: String, ackLevel: Int) {
         _state.update { st ->
             val list = st.messagesByContact[contactId].orEmpty().map { m ->
-                if (m.id == oldId || m.id == newId) m.copy(id = newId, ackLevel = maxOf(m.ackLevel, ackLevel)) else m
+                if (m.uid == uidOrCookie || (m.outgoing && m.protocolMsgId == uidOrCookie)) {
+                    m.copy(protocolMsgId = newCookie, ackLevel = maxOf(m.ackLevel, ackLevel))
+                } else m
             }
             st.copy(messagesByContact = st.messagesByContact + (contactId to list))
         }

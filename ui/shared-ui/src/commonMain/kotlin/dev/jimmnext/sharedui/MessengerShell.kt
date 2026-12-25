@@ -380,7 +380,7 @@ private fun ChatPane(
                     Column {
                         Text(contact.displayName, color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            if (contact.isTyping) "печатает…" else "${contact.xStatus.ifBlank { contact.statusCode }} · ${contact.clientLabel}",
+                            if (contact.isTyping) "печатает…" else "${contact.xStatus.ifBlank { statusLabelFor(contact.statusCode) }} · ${contact.clientLabel}",
                             color = if (contact.isTyping) palette.accent else palette.textSecondary,
                             fontSize = 11.sp,
                             maxLines = 1,
@@ -400,7 +400,7 @@ private fun ChatPane(
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(messages, key = { it.id }, contentType = { if (it.outgoing) "out" else "in" }) { msg ->
+            items(messages, key = { it.uid }, contentType = { if (it.outgoing) "out" else "in" }) { msg ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = if (msg.outgoing) Arrangement.End else Arrangement.Start,
@@ -411,7 +411,7 @@ private fun ChatPane(
                             .widthIn(max = 460.dp)
                             .clip(shape)
                             .background(if (msg.outgoing) palette.bubbleOutgoing else palette.bubbleIncoming)
-                            .clickable { selectedMsgId = if (selectedMsgId == msg.id) null else msg.id }
+                            .clickable { selectedMsgId = if (selectedMsgId == msg.uid) null else msg.uid }
                             .padding(horizontal = 14.dp, vertical = 9.dp),
                     ) {
                         Text(
@@ -433,7 +433,7 @@ private fun ChatPane(
                                 }
                             }
                         }
-                        if (selectedMsgId == msg.id) {
+                        if (selectedMsgId == msg.uid) {
                             Spacer(Modifier.height(6.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("🤝 Договорённость", "🔖 Закладка").forEach { tag ->
@@ -444,7 +444,7 @@ private fun ChatPane(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
                                             .background(palette.background)
-                                            .clickable { store.toggleMessageTag(contact.id, msg.id, tag) }
+                                            .clickable { store.toggleMessageTag(contact.id, msg.uid, tag) }
                                             .padding(horizontal = 7.dp, vertical = 3.dp),
                                     )
                                 }
@@ -532,6 +532,17 @@ internal fun protocolColor(id: ProtocolId, palette: dev.jimmnext.designsystem.Ji
     ProtocolId.MATRIX -> palette.protoMatrix
     ProtocolId.MESH -> palette.protoMesh
     else -> palette.accent
+}
+
+internal fun statusLabelFor(code: String): String = when (code.uppercase()) {
+    "ONLINE" -> "Онлайн"
+    "FREE_FOR_CHAT" -> "Готов поболтать"
+    "AWAY" -> "Отошёл"
+    "NA" -> "Недоступен"
+    "DND" -> "Не беспокоить"
+    "OCCUPIED" -> "Занят"
+    "INVISIBLE" -> "Невидимый"
+    else -> "Не в сети"
 }
 
 internal fun statusColorFor(code: String, palette: dev.jimmnext.designsystem.JimmColors): Color = when (code.uppercase()) {

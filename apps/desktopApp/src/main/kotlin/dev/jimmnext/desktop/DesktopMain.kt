@@ -19,6 +19,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+
+private val HH_MM_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 fun main() = application {
     val windowState = rememberWindowState(width = 1080.dp, height = 720.dp)
@@ -28,6 +32,7 @@ fun main() = application {
     val store = remember {
         MessengerStore(
             scope = appScope,
+            timeLabelProvider = { LocalTime.now().format(HH_MM_FMT) },
             adapterFactory = { req, onLabLine ->
                 val tap = RedactedPacketTap { ev ->
                     val arrow = if (ev.direction.name == "OUTGOING") "→" else "←"

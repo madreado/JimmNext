@@ -1,8 +1,10 @@
 package dev.jimmnext.sharedui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +26,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -31,17 +34,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.jimmnext.designsystem.JimmAvatar
+import dev.jimmnext.designsystem.JimmMotion
 import dev.jimmnext.designsystem.JimmVisualStyle
 import dev.jimmnext.designsystem.LocalJimmColors
+import dev.jimmnext.designsystem.LocalJimmMetrics
 
 /**
  * Выезжающая карточка контакта (клик по аватарке/имени в чате).
- * На Mobile имеет затемнённый scrim, чтобы фон чата не отвлекал взгляд.
+ * Закрывается: 1) кликом по затемнённому фону в стороне, 2) физическим свайпом вправо (GPU graphicsLayer), 3) кнопкой ✕.
  */
 @Composable
 fun ContactInfoDrawer(
@@ -52,7 +59,14 @@ fun ContactInfoDrawer(
     onClose: () -> Unit,
 ) {
     val palette = LocalJimmColors.current
+    val metrics = LocalJimmMetrics.current
     val tagged = remember(messages) { messages.filter { it.tags.isNotEmpty() || it.revisionNote != null } }
+    var dragOffsetPx by remember(contact.id) { mutableFloatStateOf(0f) }
+    val animatedOffset by animateFloatAsState(
+        targetValue = dragOffsetPx,
+        animationSpec = JimmMotion.snappySpring(metrics.reducedMotion),
+        label = "drawerSwipeOffset",
+    )
 
     Box(
         modifier = Modifier
@@ -65,6 +79,18 @@ fun ContactInfoDrawer(
             modifier = Modifier
                 .then(if (isCompact) Modifier.fillMaxWidth(0.92f) else Modifier.width(330.dp))
                 .fillMaxHeight()
+                .graphicsLayer { translationX = animatedOffset.coerceAtLeast(0f) }
+                .pointerInput(contact.id) {
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { _, dragAmount ->
+                            dragOffsetPx = (dragOffsetPx + dragAmount).coerceAtLeast(0f)
+                        },
+                        onDragEnd = {
+                            if (dragOffsetPx > 95f) onClose() else dragOffsetPx = 0f
+                        },
+                        onDragCancel = { dragOffsetPx = 0f },
+                    )
+                }
                 .background(palette.background)
                 .border(1.dp, palette.border)
                 .clickable(enabled = false) {}
@@ -91,7 +117,7 @@ fun ContactInfoDrawer(
                     size = 56.dp,
                 )
                 Text(contact.displayName, color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("${contact.xStatus.ifBlank { contact.statusCode }} · ${contact.peerId.rawAddress}", color = palette.textSecondary, fontSize = 12.sp)
+                Text("${contact.xStatus.ifBlank { statusLabelFor(contact.statusCode) }} · ${contact.peerId.rawAddress}", color = palette.textSecondary, fontSize = 12.sp)
             }
 
             Text("Маршруты Мета-контакта", color = palette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -131,7 +157,7 @@ fun ContactInfoDrawer(
                 Text("Кликните по пузырю в чате, чтобы закрепить тег.", color = palette.textSecondary, fontSize = 11.sp)
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-                    items(tagged, key = { it.id }) { m ->
+                    items(tagged, key = { it.uid }) { m ->
                         Text(
                             m.text,
                             color = palette.textPrimary,
