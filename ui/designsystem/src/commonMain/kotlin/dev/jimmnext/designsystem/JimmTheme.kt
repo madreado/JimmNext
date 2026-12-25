@@ -51,11 +51,25 @@ data class JimmColors(
     val protoMesh: Color = Color(0xFFF59E0B),
 )
 
+enum class JimmDensityMode(
+    val label: String,
+    val rowPadV: Dp,
+    val rowGap: Dp,
+    val avatarSize: Dp,
+    val bubblePadH: Dp,
+    val bubblePadV: Dp,
+    val bubbleGap: Dp,
+) {
+    ULTRA("Ультра", 3.dp, 0.dp, 30.dp, 9.dp, 4.dp, 2.dp),
+    COMPACT("Компакт", 5.dp, 1.dp, 34.dp, 10.dp, 5.dp, 3.dp),
+    COMFORT("Свободно", 8.dp, 2.dp, 38.dp, 13.dp, 8.dp, 5.dp),
+}
+
 @Immutable
 data class JimmMetrics(
-    val bubbleRadius: Dp = 24.dp,
+    val bubbleRadius: Dp = 20.dp,
     val bubbleTailRadius: Dp = 6.dp,
-    val listRowVerticalPadding: Dp = 7.dp,
+    val density: JimmDensityMode = JimmDensityMode.COMPACT,
     val showProtocolBadges: Boolean = true,
     val reducedMotion: Boolean = false,
 )

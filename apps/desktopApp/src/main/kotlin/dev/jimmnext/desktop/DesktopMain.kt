@@ -35,7 +35,7 @@ fun main() = application {
             timeLabelProvider = { LocalTime.now().format(HH_MM_FMT) },
             adapterFactory = { req, onLabLine ->
                 val tap = RedactedPacketTap { ev ->
-                    val arrow = if (ev.direction.name == "OUTGOING") "→" else "←"
+                    val arrow = if (ev.direction.name == "OUTBOUND") "→" else "←"
                     onLabLine("$arrow FLAP ch=0x${(ev.channel.toInt() and 0xFF).toString(16)} seq=${ev.sequence} (${ev.totalBytes}B) ${ev.summary}")
                 }
                 val profile = ServerProfile(

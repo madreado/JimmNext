@@ -32,7 +32,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -54,6 +61,13 @@ fun LoginScreen(
     var useTls by remember { mutableStateOf(true) }
     var useRoasted by remember { mutableStateOf(false) }
     var showAdvanced by remember { mutableStateOf(false) }
+    val passwordFocus = remember { FocusRequester() }
+
+    fun submitLogin() {
+        if (state.isConnecting || uin.isBlank() || password.isBlank()) return
+        val port = portText.toIntOrNull() ?: if (useTls) 5193 else 5190
+        onLogin(LoginConnectionRequest(uin.trim(), password, host.trim(), port, useTls, useRoasted))
+    }
 
     Box(
         modifier = Modifier
@@ -94,17 +108,30 @@ fun LoginScreen(
                 label = { Text("UIN / Screen Name") },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { ev ->
+                    if (ev.type == KeyEventType.KeyDown && (ev.key == Key.Enter || ev.key == Key.NumPadEnter)) {
+                        if (password.isBlank()) passwordFocus.requestFocus() else submitLogin()
+                        true
+                    } else false
+                },
             )
 
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it },
-                label = { Text("Пароль") },
+                label = { Text("Пароль (Enter — войти)") },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(passwordFocus)
+                    .onPreviewKeyEvent { ev ->
+                        if (ev.type == KeyEventType.KeyDown && (ev.key == Key.Enter || ev.key == Key.NumPadEnter)) {
+                            submitLogin()
+                            true
+                        } else false
+                    },
             )
 
             Row(
@@ -193,10 +220,7 @@ fun LoginScreen(
             }
 
             Button(
-                onClick = {
-                    val port = portText.toIntOrNull() ?: if (useTls) 5193 else 5190
-                    onLogin(LoginConnectionRequest(uin.trim(), password, host.trim(), port, useTls, useRoasted))
-                },
+                onClick = ::submitLogin,
                 enabled = !state.isConnecting && uin.isNotBlank() && password.isNotBlank(),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color(0xFF04210F)),

@@ -1,6 +1,7 @@
 package dev.jimmnext.sharedui
 
 import androidx.compose.runtime.Immutable
+import dev.jimmnext.designsystem.JimmDensityMode
 import dev.jimmnext.designsystem.JimmMetrics
 import dev.jimmnext.designsystem.JimmVisualStyle
 import dev.jimmnext.domain.AdapterConnectionState
@@ -70,6 +71,16 @@ data class FolderUi(
 )
 
 @Immutable
+data class SavedAccountUi(
+    val id: String,
+    val uin: String,
+    val host: String,
+    val port: Int,
+    val useTls: Boolean,
+    val active: Boolean,
+)
+
+@Immutable
 data class MessengerUiState(
     val isLoggedIn: Boolean = false,
     val isDemoMode: Boolean = false,
@@ -77,6 +88,7 @@ data class MessengerUiState(
     val selfUin: String = "900900",
     val selfServerLabel: String = "TLS · icq.jimm.online:5193",
     val selfXStatus: String = "☕ Кофе",
+    val savedAccounts: List<SavedAccountUi> = emptyList(),
     val connectionError: String? = null,
     val capabilities: ProtocolCapabilities = ProtocolCapabilities.OSCAR_BASE,
     val folders: List<FolderUi> = listOf(FolderUi("all", "Все")),
@@ -109,16 +121,27 @@ class MessengerStore(
     private var adapter: ProtocolAdapter? = null
     private var collectorJobs: List<Job> = emptyList()
     private var localMsgCounter: Long = 1L
+    private val sessionAccounts = linkedMapOf<String, LoginConnectionRequest>()
 
     fun connectLive(request: LoginConnectionRequest) {
         disconnect()
+        val accKey = "${request.uin.trim()}@${request.host}:${request.port}"
+        sessionAccounts[accKey] = request
+        val accountList = sessionAccounts.map { (k, r) ->
+            SavedAccountUi(k, r.uin.trim(), r.host, r.port, r.useTls, active = k == accKey)
+        }
         _state.update {
             it.copy(
                 isConnecting = true,
                 isDemoMode = false,
                 connectionError = null,
+                showSettingsModal = false,
                 selfUin = request.uin.trim(),
                 selfServerLabel = "${if (request.useTls) "TLS" else "TCP (open)"} · ${request.host}:${request.port}",
+                savedAccounts = accountList,
+                contacts = emptyList(),
+                activeContactId = null,
+                messagesByContact = emptyMap(),
                 labLines = listOf("→ CONNECT ${request.host}:${request.port} tls=${request.useTls} uin=${request.uin.trim()}"),
             )
         }
@@ -306,7 +329,20 @@ class MessengerStore(
         }
         st.copy(messagesByContact = st.messagesByContact + (contactId to list))
     }
+
+    fun deleteMessagesLocal(contactId: String, uids: Set<String>) = _state.update { st ->
+        if (uids.isEmpty()) return@update st
+        val remaining = st.messagesByContact[contactId].orEmpty().filterNot { it.uid in uids }
+        st.copy(messagesByContact = st.messagesByContact + (contactId to remaining))
+    }
+    fun switchSavedAccount(accountId: String) {
+        val req = sessionAccounts[accountId] ?: return
+        connectLive(req)
+    }
+
     fun setThemeStyle(style: JimmVisualStyle, dark: Boolean) = _state.update { it.copy(visualStyle = style, darkTheme = dark) }
+    fun setDensityMode(mode: JimmDensityMode) = _state.update { it.copy(metrics = it.metrics.copy(density = mode)) }
+    fun toggleProtocolBadges() = _state.update { it.copy(metrics = it.metrics.copy(showProtocolBadges = !it.metrics.showProtocolBadges)) }
     fun toggleReducedMotion() = _state.update { it.copy(metrics = it.metrics.copy(reducedMotion = !it.metrics.reducedMotion)) }
 
     fun logout() {
