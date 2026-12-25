@@ -1,0 +1,41 @@
+# Gradle & Build
+.gradle/
+build/
+**/build/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.log
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Kotlin / Native / iOS
+.kotlin/
+kotlin-js-store/
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+DerivedData/
+
+# Docker local state & certs
+docker/data/
+docker/certs/
+docker/.env
+
+# Secrets (НИКОГДА не коммитить реальные учётные данные!)
+*.jks
+*.keystore
+*secrets*.properties
+*.env.local
+
+# Исходные референс-документы (исключены из публичного репозитория)
+Легендарный мессенджер Jimm.pdf
+Легендарный мессенджер Jimm.docx
+

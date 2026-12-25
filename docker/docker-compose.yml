@@ -1,0 +1,18 @@
+services:
+  open-oscar-server:
+    image: open-oscar-server:local
+    container_name: jimmnext-open-oscar-server
+    restart: unless-stopped
+    environment:
+      OSCAR_HOST: "127.0.0.1"
+      API_HOST: "0.0.0.0"
+      API_PORT: "8080"
+      DISABLE_AUTH: "false"
+      LOG_LEVEL: "debug"
+    ports:
+      - "5190:5190"
+      - "5191:5191"
+      - "5192:5192"
+      - "8080:8080"
+    volumes:
+      - ./data:/data
