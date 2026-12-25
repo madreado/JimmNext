@@ -21,8 +21,11 @@ include(
     ":core:oscar-core",
     ":core:platform",
     ":core:domain",
+    ":ui:designsystem",
+    ":ui:shared-ui",
+    ":apps:desktopApp",
     ":tools:oscar-cli",
 )
 
-// Этап 2+: будут подключены после настройки Android SDK / Room / CMP
-// include(":core:data", ":ui:designsystem", ":ui:shared-ui", ":apps:androidApp", ":apps:desktopApp")
+// Следующие модули Этапа 2+:
+// include(":core:data", ":apps:androidApp")

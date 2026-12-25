@@ -164,7 +164,25 @@ data class OutboundMessage(
     val storeIfOffline: Boolean = true,
 )
 
+data class RosterGroup(
+    val id: String,
+    val name: String,
+)
+
+data class RosterContact(
+    val peerId: PeerId,
+    val displayName: String,
+    val groupId: String? = null,
+    val awaitingAuth: Boolean = false,
+)
+
 sealed class TransportEvent {
+    data class RosterSynced(
+        val accountId: AccountId,
+        val groups: List<RosterGroup>,
+        val contacts: List<RosterContact>,
+    ) : TransportEvent()
+
     data class MessageArrived(
         val accountId: AccountId,
         val sender: PeerId,
@@ -187,12 +205,18 @@ sealed class TransportEvent {
         val statusCode: String,
         val xStatusTitle: String? = null,
         val clientLabel: String? = null,
+        val capabilitiesSummary: String? = null,
     ) : TransportEvent()
 
     data class TypingUpdated(
         val accountId: AccountId,
         val peer: PeerId,
         val isTyping: Boolean,
+    ) : TransportEvent()
+
+    data class DiagnosticNotice(
+        val accountId: AccountId,
+        val message: String,
     ) : TransportEvent()
 }
 
