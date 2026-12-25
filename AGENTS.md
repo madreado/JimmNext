@@ -123,7 +123,7 @@ history/
 
 - **Kotlin-модели с `ByteArray`:** для любых `data class`, содержащих `ByteArray` (`FlapFrame`, `SnacPacket`, `Tlv` и др.), **обязательно** переопределять `equals()` и `hashCode()` через `contentEquals` / `contentHashCode` (или использовать неизменяемый value-wrapper `ByteString`).
 - **Корутины:** только Structured Concurrency (`CoroutineScope` с явным lifecycle). Запрещён `GlobalScope`. Любые блокирующие операции ввода-вывода — с поддержкой отмены и таймаутов (`withTimeout`).
-- **UI (Compose):** однонаправленный поток данных (UDF / MVI: `UiState`, `UiIntent`, `UiEffect`). Один источник правды для дизайн-токенов (`ui/designsystem/`).
+- **UI (Compose):** однонаправленный поток данных (UDF / MVI: `UiState`, `UiIntent`, `UiEffect`). Один источник правды для дизайн-токенов (`ui/designsystem/`). Обязателен **Performance & Motion Budget** (`ADR-004`): стильный минимализм, быстрые анимации (`120–240 мс` через `graphicsLayer`), `@Immutable` модели, стабильные `key`/`contentType` в `LazyColumn`, пагинация истории, пауза анимаций Колобков вне viewport, запрет тяжёлых пер-кадровых blur-эффектов.
 - **Документирование решений:** любое нетривиальное архитектурное решение (выбор библиотеки БД, схема TLS-редиректа, протокол E2E, фоновый режим iOS) фиксируется в `docs/adr/ADR-NNN-title.md`.
 - **Git и изменения:** маленькие, атомарные, компилируемые изменения. Перед заявлением «готово» проверять сборку и тесты затронутых модулей.
 

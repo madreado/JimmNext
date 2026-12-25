@@ -130,3 +130,4 @@ data class Tlv(
 fun List<Tlv>.firstValue(type: Int): ByteArray? = firstOrNull { it.type == type }?.value
 fun List<Tlv>.firstUtf8(type: Int): String? = firstOrNull { it.type == type }?.asUtf8String()
 fun List<Tlv>.firstUShort(type: Int): Int? = firstOrNull { it.type == type }?.asUShortOrNull()
+fun List<Tlv>.firstUInt(type: Int): Long? = firstOrNull { it.type == type }?.asUIntOrNull()
