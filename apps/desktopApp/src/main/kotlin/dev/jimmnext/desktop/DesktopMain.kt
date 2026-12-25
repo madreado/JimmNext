@@ -2,6 +2,8 @@ package dev.jimmnext.desktop
 
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -19,13 +21,20 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import org.jetbrains.skia.Image as SkiaImage
+import java.awt.FileDialog
+import java.awt.Frame
+import java.io.File
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private val HH_MM_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private val DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.forLanguageTag("ru"))
 
 fun main() = application {
-    val windowState = rememberWindowState(width = 1080.dp, height = 720.dp)
+    val windowState = rememberWindowState(width = 1100.dp, height = 740.dp)
     val appScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
     val transportFactory = remember { createPlatformOscarTransportFactory() }
 
@@ -33,6 +42,8 @@ fun main() = application {
         MessengerStore(
             scope = appScope,
             timeLabelProvider = { LocalTime.now().format(HH_MM_FMT) },
+            dateLabelProvider = { LocalDate.now().format(DATE_FMT) },
+            soundPlayer = DesktopSoundEngine::play,
             adapterFactory = { req, onLabLine ->
                 val tap = RedactedPacketTap { ev ->
                     val arrow = if (ev.direction.name == "OUTBOUND") "→" else "←"
@@ -75,6 +86,24 @@ fun main() = application {
         state = windowState,
         title = "JimmNext — Neo-Jimm Pro",
     ) {
-        JimmNextApp(store)
+        JimmNextApp(
+            store = store,
+            avatarLoader = ::loadLocalImageBitmap,
+            onPickAvatarFile = { onSelected ->
+                val dialog = FileDialog(null as Frame?, "Выберите аватарку (PNG/JPG)", FileDialog.LOAD)
+                dialog.file = "*.png;*.jpg;*.jpeg;*.webp"
+                dialog.isVisible = true
+                val dir = dialog.directory
+                val file = dialog.file
+                if (dir != null && file != null) {
+                    onSelected(File(dir, file).absolutePath)
+                }
+            },
+        )
     }
 }
+
+private fun loadLocalImageBitmap(path: String): ImageBitmap? = runCatching {
+    val bytes = File(path).readBytes()
+    SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
+}.getOrNull()

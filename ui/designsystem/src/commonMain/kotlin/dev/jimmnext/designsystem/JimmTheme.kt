@@ -65,12 +65,21 @@ enum class JimmDensityMode(
     COMFORT("Свободно", 8.dp, 2.dp, 38.dp, 13.dp, 8.dp, 5.dp),
 }
 
+enum class ProtocolBadgeStyle(val label: String) {
+    DOT("Точка"),
+    COMPACT_TEXT("Текст"),
+    HIDDEN("Скрыть"),
+}
+
 @Immutable
 data class JimmMetrics(
     val bubbleRadius: Dp = 20.dp,
     val bubbleTailRadius: Dp = 6.dp,
     val density: JimmDensityMode = JimmDensityMode.COMPACT,
     val showProtocolBadges: Boolean = true,
+    val protocolBadgeStyle: ProtocolBadgeStyle = ProtocolBadgeStyle.DOT,
+    val kolobokSizeDp: Int = 34,
+    val animateKoloboks: Boolean = true,
     val reducedMotion: Boolean = false,
 )
 

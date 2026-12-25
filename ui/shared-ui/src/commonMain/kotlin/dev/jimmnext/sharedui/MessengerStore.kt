@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import dev.jimmnext.designsystem.JimmDensityMode
 import dev.jimmnext.designsystem.JimmMetrics
 import dev.jimmnext.designsystem.JimmVisualStyle
+import dev.jimmnext.designsystem.ProtocolBadgeStyle
 import dev.jimmnext.domain.AdapterConnectionState
 import dev.jimmnext.domain.ClientMessageId
 import dev.jimmnext.domain.OutboundMessage
@@ -33,6 +34,38 @@ data class LoginConnectionRequest(
     val useRoastedAuth: Boolean = false,
 )
 
+enum class SoundEffect {
+    INCOMING_UH_OH,
+    OUTGOING_SEND,
+    BUDDY_ONLINE,
+}
+
+@Immutable
+data class SoundSettingsUi(
+    val enabled: Boolean = true,
+    val classicUhOh: Boolean = true,
+    val playOnSend: Boolean = true,
+    val playOnOnline: Boolean = false,
+    val volumePercent: Int = 80,
+    val dndSilent: Boolean = false,
+)
+
+@Immutable
+data class BannedEntryUi(
+    val address: String,
+    val displayName: String,
+    val reason: String = "Заблокирован вручную",
+)
+
+@Immutable
+data class PrivacySettingsUi(
+    val banned: List<BannedEntryUi> = emptyList(),
+    val hideBannedCompletely: Boolean = true,
+    val antiSpamEnabled: Boolean = false,
+    val antiSpamQuestion: String = "Сколько будет два плюс два?",
+    val antiSpamAnswer: String = "4",
+)
+
 @Immutable
 data class MessageUi(
     /** Гарантированно уникальный ключ для LazyColumn (боты icq.jimm.online шлют cookie = 0000000000000000). */
@@ -43,6 +76,7 @@ data class MessageUi(
     val text: String,
     val protocolId: ProtocolId,
     val timeLabel: String,
+    val dateLabel: String = "Сегодня",
     val ackLevel: Int = 0, // 0 = pending, 1 = server ack, 2 = delivered
     val tags: List<String> = emptyList(),
     val revisionNote: String? = null,
@@ -62,22 +96,37 @@ data class ContactUi(
     val activeRouteIndex: Int = 0,
     val unreadCount: Int = 0,
     val isTyping: Boolean = false,
+    val isMuted: Boolean = false,
+    val isPinned: Boolean = false,
 )
 
 @Immutable
 data class FolderUi(
     val id: String,
     val title: String,
+    val isCustom: Boolean = false,
 )
 
 @Immutable
 data class SavedAccountUi(
     val id: String,
+    val protocolId: ProtocolId = ProtocolId.OSCAR,
     val uin: String,
     val host: String,
     val port: Int,
     val useTls: Boolean,
     val active: Boolean,
+    val statusNote: String = "Подключён",
+)
+
+@Immutable
+data class SelfProfileUi(
+    val nickname: String = "",
+    val firstName: String = "",
+    val lastName: String = "",
+    val city: String = "",
+    val about: String = "",
+    val avatarImagePath: String? = null,
 )
 
 @Immutable
@@ -88,6 +137,7 @@ data class MessengerUiState(
     val selfUin: String = "900900",
     val selfServerLabel: String = "TLS · icq.jimm.online:5193",
     val selfXStatus: String = "☕ Кофе",
+    val selfProfile: SelfProfileUi = SelfProfileUi(),
     val savedAccounts: List<SavedAccountUi> = emptyList(),
     val connectionError: String? = null,
     val capabilities: ProtocolCapabilities = ProtocolCapabilities.OSCAR_BASE,
@@ -100,6 +150,8 @@ data class MessengerUiState(
     val showContactDrawer: Boolean = false,
     val showSettingsModal: Boolean = false,
     val showPresenceSheet: Boolean = false,
+    val soundSettings: SoundSettingsUi = SoundSettingsUi(),
+    val privacySettings: PrivacySettingsUi = PrivacySettingsUi(),
     val labLines: List<String> = emptyList(),
     val visualStyle: JimmVisualStyle = JimmVisualStyle.NEO_JIMM_PRO,
     val darkTheme: Boolean = true,
@@ -114,6 +166,8 @@ class MessengerStore(
     private val scope: CoroutineScope,
     private val adapterFactory: (LoginConnectionRequest, onLabLine: (String) -> Unit) -> ProtocolAdapter,
     private val timeLabelProvider: () -> String = { "сейчас" },
+    private val dateLabelProvider: () -> String = { "Сегодня" },
+    private val soundPlayer: (SoundEffect, Float) -> Unit = { _, _ -> },
 ) {
     private val _state = MutableStateFlow(MessengerUiState())
     val state: StateFlow<MessengerUiState> = _state.asStateFlow()
@@ -121,15 +175,18 @@ class MessengerStore(
     private var adapter: ProtocolAdapter? = null
     private var collectorJobs: List<Job> = emptyList()
     private var localMsgCounter: Long = 1L
+    private var customFolderCounter: Int = 1
     private val sessionAccounts = linkedMapOf<String, LoginConnectionRequest>()
 
     fun connectLive(request: LoginConnectionRequest) {
         disconnect()
         val accKey = "${request.uin.trim()}@${request.host}:${request.port}"
         sessionAccounts[accKey] = request
-        val accountList = sessionAccounts.map { (k, r) ->
-            SavedAccountUi(k, r.uin.trim(), r.host, r.port, r.useTls, active = k == accKey)
+        val externalAccounts = _state.value.savedAccounts.filter { it.protocolId != ProtocolId.OSCAR }
+        val oscarAccounts = sessionAccounts.map { (k, r) ->
+            SavedAccountUi(k, ProtocolId.OSCAR, r.uin.trim(), r.host, r.port, r.useTls, active = k == accKey)
         }
+        val accountList = oscarAccounts + externalAccounts
         _state.update {
             it.copy(
                 isConnecting = true,
@@ -266,9 +323,11 @@ class MessengerStore(
             text = clean,
             protocolId = route.protocolId,
             timeLabel = timeLabelProvider(),
+            dateLabel = dateLabelProvider(),
             ackLevel = if (cur.isDemoMode) 2 else 0,
         )
         appendMessage(active.id, msg)
+        playSoundIfAllowed(SoundEffect.OUTGOING_SEND, contactMuted = false)
 
         val liveAdapter = adapter
         if (liveAdapter != null && !cur.isDemoMode) {
@@ -340,10 +399,125 @@ class MessengerStore(
         connectLive(req)
     }
 
+    fun registerPendingProtocolAccount(protocolId: ProtocolId, address: String, host: String, port: Int, useTls: Boolean) {
+        val clean = address.trim()
+        if (clean.isEmpty()) return
+        val id = "${protocolId.value}:$clean"
+        val item = SavedAccountUi(
+            id = id,
+            protocolId = protocolId,
+            uin = clean,
+            host = host.trim().ifBlank { protocolId.value },
+            port = port,
+            useTls = useTls,
+            active = false,
+            statusNote = "Адаптер ${protocolId.value.uppercase()} (очередь v2.0)",
+        )
+        _state.update { st ->
+            st.copy(savedAccounts = st.savedAccounts.filterNot { it.id == id } + item)
+        }
+    }
+
+    fun toggleMuteContact(contactId: String) = _state.update { st ->
+        st.copy(contacts = st.contacts.map { if (it.id == contactId) it.copy(isMuted = !it.isMuted) else it })
+    }
+
+    fun togglePinContact(contactId: String) = _state.update { st ->
+        st.copy(contacts = st.contacts.map { if (it.id == contactId) it.copy(isPinned = !it.isPinned) else it })
+    }
+
+    fun moveContactToFolder(contactId: String, folderId: String) = _state.update { st ->
+        st.copy(contacts = st.contacts.map { if (it.id == contactId) it.copy(groupId = folderId) else it })
+    }
+
+    fun createFolder(title: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        val id = "custom-${customFolderCounter++}"
+        _state.update { st ->
+            if (st.folders.any { it.title.equals(clean, ignoreCase = true) }) st
+            else st.copy(folders = st.folders + FolderUi(id = id, title = clean, isCustom = true))
+        }
+    }
+
+    fun deleteFolder(folderId: String) = _state.update { st ->
+        if (folderId == "all") return@update st
+        val updatedFolders = st.folders.filterNot { it.id == folderId }
+        val updatedContacts = st.contacts.map { if (it.groupId == folderId) it.copy(groupId = "all") else it }
+        st.copy(
+            folders = updatedFolders,
+            selectedFolderIndex = st.selectedFolderIndex.coerceIn(0, (updatedFolders.lastIndex).coerceAtLeast(0)),
+            contacts = updatedContacts,
+        )
+    }
+
+    fun banContact(contactId: String, reason: String = "В чёрном списке") = _state.update { st ->
+        val c = st.contacts.firstOrNull { it.id == contactId }
+        val entry = BannedEntryUi(contactId, c?.displayName ?: contactId, reason)
+        val banned = (st.privacySettings.banned.filterNot { it.address == contactId }) + entry
+        st.copy(
+            privacySettings = st.privacySettings.copy(banned = banned),
+            activeContactId = if (st.activeContactId == contactId) null else st.activeContactId,
+            showContactDrawer = if (st.activeContactId == contactId) false else st.showContactDrawer,
+        )
+    }
+
+    fun banManualAddress(address: String) {
+        val clean = address.trim()
+        if (clean.isEmpty()) return
+        banContact(clean, "Добавлен вручную")
+    }
+
+    fun unbanContact(address: String) = _state.update { st ->
+        st.copy(privacySettings = st.privacySettings.copy(banned = st.privacySettings.banned.filterNot { it.address == address }))
+    }
+
+    fun deleteContact(contactId: String) = _state.update { st ->
+        st.copy(
+            contacts = st.contacts.filterNot { it.id == contactId },
+            messagesByContact = st.messagesByContact - contactId,
+            activeContactId = if (st.activeContactId == contactId) null else st.activeContactId,
+            showContactDrawer = if (st.activeContactId == contactId) false else st.showContactDrawer,
+        )
+    }
+
+    fun updateSoundSettings(transform: (SoundSettingsUi) -> SoundSettingsUi) = _state.update { st ->
+        st.copy(soundSettings = transform(st.soundSettings))
+    }
+
+    fun testSound(effect: SoundEffect = SoundEffect.INCOMING_UH_OH) {
+        val vol = _state.value.soundSettings.volumePercent / 100f
+        soundPlayer(effect, vol.coerceIn(0.05f, 1f))
+    }
+
+    fun updatePrivacySettings(transform: (PrivacySettingsUi) -> PrivacySettingsUi) = _state.update { st ->
+        st.copy(privacySettings = transform(st.privacySettings))
+    }
+
+    fun updateSelfProfile(transform: (SelfProfileUi) -> SelfProfileUi) = _state.update { st ->
+        st.copy(selfProfile = transform(st.selfProfile))
+    }
+
     fun setThemeStyle(style: JimmVisualStyle, dark: Boolean) = _state.update { it.copy(visualStyle = style, darkTheme = dark) }
     fun setDensityMode(mode: JimmDensityMode) = _state.update { it.copy(metrics = it.metrics.copy(density = mode)) }
+    fun setProtocolBadgeStyle(style: ProtocolBadgeStyle) = _state.update {
+        it.copy(metrics = it.metrics.copy(protocolBadgeStyle = style, showProtocolBadges = style != ProtocolBadgeStyle.HIDDEN))
+    }
+    fun setKolobokSize(dp: Int) = _state.update { it.copy(metrics = it.metrics.copy(kolobokSizeDp = dp.coerceIn(22, 52))) }
+    fun toggleKolobokAnimation() = _state.update { it.copy(metrics = it.metrics.copy(animateKoloboks = !it.metrics.animateKoloboks)) }
     fun toggleProtocolBadges() = _state.update { it.copy(metrics = it.metrics.copy(showProtocolBadges = !it.metrics.showProtocolBadges)) }
     fun toggleReducedMotion() = _state.update { it.copy(metrics = it.metrics.copy(reducedMotion = !it.metrics.reducedMotion)) }
+
+    private fun playSoundIfAllowed(effect: SoundEffect, contactMuted: Boolean) {
+        val s = _state.value.soundSettings
+        if (!s.enabled || s.dndSilent || contactMuted) return
+        val allowed = when (effect) {
+            SoundEffect.INCOMING_UH_OH -> s.classicUhOh
+            SoundEffect.OUTGOING_SEND -> s.playOnSend
+            SoundEffect.BUDDY_ONLINE -> s.playOnOnline
+        }
+        if (allowed) soundPlayer(effect, (s.volumePercent / 100f).coerceIn(0f, 1f))
+    }
 
     fun logout() {
         disconnect()
@@ -394,9 +568,15 @@ class MessengerStore(
             }
             is TransportEvent.MessageArrived -> {
                 val senderId = event.sender.rawAddress
-                if (_state.value.contacts.none { it.id == senderId }) {
+                val st = _state.value
+                if (st.privacySettings.banned.any { it.address == senderId }) {
+                    appendLabLine("🛡 BLOCKED incoming from banned $senderId")
+                    return
+                }
+                if (st.contacts.none { it.id == senderId }) {
                     addOrOpenContactByUin(senderId)
                 }
+                val isMuted = _state.value.contacts.firstOrNull { it.id == senderId }?.isMuted == true
                 appendMessage(
                     senderId,
                     MessageUi(
@@ -406,8 +586,10 @@ class MessengerStore(
                         text = event.text,
                         protocolId = event.sender.protocolId,
                         timeLabel = if (event.isOffline) "offline" else timeLabelProvider(),
+                        dateLabel = dateLabelProvider(),
                     ),
                 )
+                playSoundIfAllowed(SoundEffect.INCOMING_UH_OH, contactMuted = isMuted)
             }
             is TransportEvent.MessageAcked -> {
                 updateMessageCookieAndAck(

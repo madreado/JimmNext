@@ -77,22 +77,33 @@ fun JimmAvatar(
 fun ProtocolBadge(
     label: String,
     color: Color,
+    compactDot: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(color.copy(alpha = 0.16f))
-            .padding(horizontal = 5.dp, vertical = 1.dp),
-    ) {
-        Text(
-            text = label,
-            color = color,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.SemiBold,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
+    if (compactDot) {
+        Box(
+            modifier = modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(color),
         )
+    } else {
+        Box(
+            modifier = modifier
+                .clip(RoundedCornerShape(4.dp))
+                .background(color.copy(alpha = 0.14f))
+                .padding(horizontal = 4.dp, vertical = 0.5.dp),
+        ) {
+            Text(
+                text = label,
+                color = color,
+                fontSize = 8.5.sp,
+                lineHeight = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+            )
+        }
     }
 }
 
