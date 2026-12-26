@@ -1,0 +1,5 @@
+JimmNext Built-in Notification Sound Library
+- Kenney Interface Sounds (via Calinou/kenney-interface-sounds): CC0 1.0 Universal (Public Domain)
+- akx/Notifications: CC0 1.0 Universal (Public Domain)
+All bundled WAV files are safe for open-source and commercial redistribution.
+Users can also select any local custom WAV file in Settings -> Sound.

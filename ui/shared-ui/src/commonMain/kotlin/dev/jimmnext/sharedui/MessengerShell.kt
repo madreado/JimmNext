@@ -80,6 +80,8 @@ fun JimmNextApp(
     store: MessengerStore,
     avatarLoader: (String) -> ImageBitmap? = { null },
     onPickAvatarFile: ((String) -> Unit) -> Unit = {},
+    onPickWavFile: ((String) -> Unit) -> Unit = {},
+    onPickKolobokFolder: ((String) -> Unit) -> Unit = {},
 ) {
     val state by store.state.collectAsState()
     JimmTheme(
@@ -99,6 +101,8 @@ fun JimmNextApp(
                 store = store,
                 avatarLoader = avatarLoader,
                 onPickAvatarFile = onPickAvatarFile,
+                onPickWavFile = onPickWavFile,
+                onPickKolobokFolder = onPickKolobokFolder,
             )
         }
     }
@@ -110,6 +114,8 @@ private fun MessengerShell(
     store: MessengerStore,
     avatarLoader: (String) -> ImageBitmap?,
     onPickAvatarFile: ((String) -> Unit) -> Unit,
+    onPickWavFile: ((String) -> Unit) -> Unit,
+    onPickKolobokFolder: ((String) -> Unit) -> Unit,
 ) {
     val palette = LocalJimmColors.current
     val activeContact = remember(state.contacts, state.activeContactId) {
@@ -183,6 +189,8 @@ private fun MessengerShell(
                 store = store,
                 avatarLoader = avatarLoader,
                 onPickAvatarFile = onPickAvatarFile,
+                onPickWavFile = onPickWavFile,
+                onPickKolobokFolder = onPickKolobokFolder,
             )
         }
         if (state.showPresenceSheet) {

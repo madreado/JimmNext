@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -25,6 +26,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.sin
+
+/**
+ * Платформенный рендерер настоящих анимированных WebP/GIF Колобков (Skia Codec на Desktop/iOS, ImageDecoder на Android).
+ * Если возвращает true — отрисован настоящий анимированный WebP/GIF; иначе fallback на встроенный вектор.
+ */
+typealias PlatformKolobokRenderer = @Composable (kind: KolobokKind, size: Dp, animate: Boolean) -> Boolean
+
+val LocalKolobokRenderer = staticCompositionLocalOf<PlatformKolobokRenderer?> { null }
 
 enum class KolobokKind {
     SMILE, WINK, LAUGH, COOL, SURPRISED, THUMBS_UP,
@@ -79,6 +88,10 @@ fun AnimatedKolobok(
 ) {
     val metrics = LocalJimmMetrics.current
     val runAnim = animate && metrics.animateKoloboks && !metrics.reducedMotion
+    val customRenderer = LocalKolobokRenderer.current
+    if (customRenderer != null && customRenderer(kind, size, runAnim)) {
+        return
+    }
 
     val phase = if (runAnim) {
         val transition = rememberInfiniteTransition(label = "kolobok_$kind")

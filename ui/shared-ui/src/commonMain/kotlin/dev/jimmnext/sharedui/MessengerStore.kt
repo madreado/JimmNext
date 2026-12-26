@@ -41,13 +41,25 @@ enum class SoundEffect {
 }
 
 @Immutable
+data class SoundPresetUi(
+    val id: String,
+    val label: String,
+)
+
+@Immutable
 data class SoundSettingsUi(
     val enabled: Boolean = true,
     val classicUhOh: Boolean = true,
     val playOnSend: Boolean = true,
     val playOnOnline: Boolean = false,
-    val volumePercent: Int = 80,
+    val volumePercent: Int = 85,
     val dndSilent: Boolean = false,
+    val incomingSoundId: String = "lyria_upward_1",
+    val outgoingSoundId: String = "lyria_knotted_2",
+    val onlineSoundId: String = "lyria_soft_1",
+    val incomingCustomWav: String? = null,
+    val outgoingCustomWav: String? = null,
+    val onlineCustomWav: String? = null,
 )
 
 @Immutable
@@ -151,6 +163,8 @@ data class MessengerUiState(
     val showSettingsModal: Boolean = false,
     val showPresenceSheet: Boolean = false,
     val soundSettings: SoundSettingsUi = SoundSettingsUi(),
+    val soundLibrary: List<SoundPresetUi> = emptyList(),
+    val customKolobokDir: String? = null,
     val privacySettings: PrivacySettingsUi = PrivacySettingsUi(),
     val labLines: List<String> = emptyList(),
     val visualStyle: JimmVisualStyle = JimmVisualStyle.NEO_JIMM_PRO,
@@ -167,9 +181,10 @@ class MessengerStore(
     private val adapterFactory: (LoginConnectionRequest, onLabLine: (String) -> Unit) -> ProtocolAdapter,
     private val timeLabelProvider: () -> String = { "сейчас" },
     private val dateLabelProvider: () -> String = { "Сегодня" },
-    private val soundPlayer: (SoundEffect, Float) -> Unit = { _, _ -> },
+    private val soundLibrary: List<SoundPresetUi> = emptyList(),
+    private val soundPlayer: (presetId: String, customPath: String?, volume: Float) -> Unit = { _, _, _ -> },
 ) {
-    private val _state = MutableStateFlow(MessengerUiState())
+    private val _state = MutableStateFlow(MessengerUiState(soundLibrary = soundLibrary))
     val state: StateFlow<MessengerUiState> = _state.asStateFlow()
 
     private var adapter: ProtocolAdapter? = null
@@ -486,9 +501,22 @@ class MessengerStore(
     }
 
     fun testSound(effect: SoundEffect = SoundEffect.INCOMING_UH_OH) {
-        val vol = _state.value.soundSettings.volumePercent / 100f
-        soundPlayer(effect, vol.coerceIn(0.05f, 1f))
+        val s = _state.value.soundSettings
+        val vol = (s.volumePercent / 100f).coerceIn(0.05f, 1f)
+        val (id, path) = when (effect) {
+            SoundEffect.INCOMING_UH_OH -> s.incomingSoundId to s.incomingCustomWav
+            SoundEffect.OUTGOING_SEND -> s.outgoingSoundId to s.outgoingCustomWav
+            SoundEffect.BUDDY_ONLINE -> s.onlineSoundId to s.onlineCustomWav
+        }
+        soundPlayer(id, path, vol)
     }
+
+    fun previewSoundPreset(presetId: String) {
+        val vol = (_state.value.soundSettings.volumePercent / 100f).coerceIn(0.05f, 1f)
+        soundPlayer(presetId, null, vol)
+    }
+
+    fun setCustomKolobokDir(dirPath: String?) = _state.update { it.copy(customKolobokDir = dirPath) }
 
     fun updatePrivacySettings(transform: (PrivacySettingsUi) -> PrivacySettingsUi) = _state.update { st ->
         st.copy(privacySettings = transform(st.privacySettings))
@@ -516,7 +544,14 @@ class MessengerStore(
             SoundEffect.OUTGOING_SEND -> s.playOnSend
             SoundEffect.BUDDY_ONLINE -> s.playOnOnline
         }
-        if (allowed) soundPlayer(effect, (s.volumePercent / 100f).coerceIn(0f, 1f))
+        if (allowed) {
+            val (id, path) = when (effect) {
+                SoundEffect.INCOMING_UH_OH -> s.incomingSoundId to s.incomingCustomWav
+                SoundEffect.OUTGOING_SEND -> s.outgoingSoundId to s.outgoingCustomWav
+                SoundEffect.BUDDY_ONLINE -> s.onlineSoundId to s.onlineCustomWav
+            }
+            soundPlayer(id, path, (s.volumePercent / 100f).coerceIn(0f, 1f))
+        }
     }
 
     fun logout() {

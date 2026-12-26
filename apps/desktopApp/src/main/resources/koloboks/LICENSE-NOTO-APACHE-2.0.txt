@@ -1,0 +1,4 @@
+Google Noto Animated Emoji
+Source: https://github.com/googlefonts/noto-emoji (https://googlefonts.github.io/noto-emoji-animation/)
+License: Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+Commercial and open-source redistribution permitted under Apache 2.0.

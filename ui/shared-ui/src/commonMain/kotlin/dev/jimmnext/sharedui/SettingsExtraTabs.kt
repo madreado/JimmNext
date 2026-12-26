@@ -41,7 +41,11 @@ import dev.jimmnext.designsystem.LocalJimmColors
 import dev.jimmnext.designsystem.ProtocolBadgeStyle
 
 @Composable
-internal fun SettingsDesignTab(state: MessengerUiState, store: MessengerStore) {
+internal fun SettingsDesignTab(
+    state: MessengerUiState,
+    store: MessengerStore,
+    onPickKolobokFolder: ((String) -> Unit) -> Unit = {},
+) {
     val palette = LocalJimmColors.current
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Text("Стиль оформления", color = palette.textSecondary, fontSize = 11.sp)
@@ -71,12 +75,32 @@ internal fun SettingsDesignTab(state: MessengerUiState, store: MessengerStore) {
                 }
             }
         }
-        // Настройка размера Колобков и эмодзи с живым превью
-        Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(palette.surface).padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            AnimatedKolobok(kind = KolobokKind.LAUGH, size = state.metrics.kolobokSizeDp.dp)
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Размер Колобков и эмодзи: ${state.metrics.kolobokSizeDp}dp", color = palette.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
-                Slider(value = state.metrics.kolobokSizeDp.toFloat(), onValueChange = { store.setKolobokSize(it.toInt()) }, valueRange = 22f..52f)
+        // Живой пак Колобков (Google Noto Animated Apache 2.0 + свой .gif-пак QIP/Jimm)
+        Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(palette.surface).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AnimatedKolobok(kind = KolobokKind.LAUGH, size = state.metrics.kolobokSizeDp.dp)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Размер смайлов/Колобков: ${state.metrics.kolobokSizeDp}dp", color = palette.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                    Slider(value = state.metrics.kolobokSizeDp.toFloat(), onValueChange = { store.setKolobokSize(it.toInt()) }, valueRange = 22f..52f)
+                }
+            }
+            Text(
+                if (state.customKolobokDir != null) "Активен свой GIF-пак: ${state.customKolobokDir}" else "Встроенный пак: Google Noto Animated (Apache 2.0)",
+                color = palette.textSecondary,
+                fontSize = 10.sp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(
+                    onClick = { onPickKolobokFolder { dir -> store.setCustomKolobokDir(dir) } },
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color(0xFF04210F)),
+                    modifier = Modifier.weight(1f),
+                ) { Text("📂 Свой .gif-пак Колобков", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                if (state.customKolobokDir != null) {
+                    OutlinedButton(onClick = { store.setCustomKolobokDir(null) }, shape = RoundedCornerShape(10.dp)) {
+                        Text("Сброс", color = palette.textSecondary, fontSize = 11.sp)
+                    }
+                }
             }
         }
         SettingSwitchRow("Тёмная тема", state.darkTheme) { store.setThemeStyle(state.visualStyle, it) }
@@ -86,25 +110,109 @@ internal fun SettingsDesignTab(state: MessengerUiState, store: MessengerStore) {
 }
 
 @Composable
-internal fun SettingsSoundTab(state: MessengerUiState, store: MessengerStore) {
+internal fun SettingsSoundTab(
+    state: MessengerUiState,
+    store: MessengerStore,
+    onPickWavFile: ((String) -> Unit) -> Unit = {},
+) {
     val palette = LocalJimmColors.current
     val s = state.soundSettings
+    var targetEvent by remember { mutableStateOf(SoundEffect.INCOMING_UH_OH) }
+    val activeId = when (targetEvent) {
+        SoundEffect.INCOMING_UH_OH -> s.incomingSoundId
+        SoundEffect.OUTGOING_SEND -> s.outgoingSoundId
+        SoundEffect.BUDDY_ONLINE -> s.onlineSoundId
+    }
+    val activeCustom = when (targetEvent) {
+        SoundEffect.INCOMING_UH_OH -> s.incomingCustomWav
+        SoundEffect.OUTGOING_SEND -> s.outgoingCustomWav
+        SoundEffect.BUDDY_ONLINE -> s.onlineCustomWav
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingSwitchRow("Включить звуки приложения", s.enabled) { v -> store.updateSoundSettings { it.copy(enabled = v) } }
-        SettingSwitchRow("Легендарный звук «О-оу!» на входящих", s.classicUhOh) { v -> store.updateSoundSettings { it.copy(classicUhOh = v) } }
-        SettingSwitchRow("Тихий тик при отправке", s.playOnSend) { v -> store.updateSoundSettings { it.copy(playOnSend = v) } }
-        SettingSwitchRow("Звук входа контакта в сеть", s.playOnOnline) { v -> store.updateSoundSettings { it.copy(playOnOnline = v) } }
         SettingSwitchRow("Тихий режим (Не беспокоить)", s.dndSilent) { v -> store.updateSoundSettings { it.copy(dndSilent = v) } }
-        Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(palette.surface).padding(10.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(palette.surface).padding(9.dp)) {
             Text("Громкость звуков: ${s.volumePercent}%", color = palette.textPrimary, fontSize = 11.5.sp)
             Slider(value = s.volumePercent.toFloat(), onValueChange = { v -> store.updateSoundSettings { it.copy(volumePercent = v.toInt()) } }, valueRange = 0f..100f)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { store.testSound(SoundEffect.INCOMING_UH_OH) }, shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color(0xFF04210F)), modifier = Modifier.weight(1f)) {
-                Text("▶ Тест «О-оу!»", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+
+        Text("Событие для настройки звука:", color = palette.textSecondary, fontSize = 11.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf(SoundEffect.INCOMING_UH_OH to "Входящее", SoundEffect.OUTGOING_SEND to "Отправка", SoundEffect.BUDDY_ONLINE to "Онлайн").forEach { (ev, label) ->
+                val on = targetEvent == ev
+                Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) palette.accentSoft else palette.surface).clickable { targetEvent = ev }.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                    Text(label, color = if (on) palette.accent else palette.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                }
             }
-            OutlinedButton(onClick = { store.testSound(SoundEffect.OUTGOING_SEND) }, shape = RoundedCornerShape(10.dp)) {
-                Text("▶ Отправка", color = palette.textPrimary, fontSize = 11.5.sp)
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = { store.testSound(targetEvent) },
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color(0xFF04210F)),
+                modifier = Modifier.weight(1f),
+            ) { Text("▶ Прослушать текущий", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) }
+            OutlinedButton(
+                onClick = {
+                    onPickWavFile { path ->
+                        store.updateSoundSettings {
+                            when (targetEvent) {
+                                SoundEffect.INCOMING_UH_OH -> it.copy(incomingCustomWav = path)
+                                SoundEffect.OUTGOING_SEND -> it.copy(outgoingCustomWav = path)
+                                SoundEffect.BUDDY_ONLINE -> it.copy(onlineCustomWav = path)
+                            }
+                        }
+                        store.testSound(targetEvent)
+                    }
+                },
+                shape = RoundedCornerShape(10.dp),
+            ) { Text("📂 Свой .wav", color = palette.textPrimary, fontSize = 11.sp) }
+        }
+
+        if (activeCustom != null) {
+            Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(palette.accentSoft).padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Свой файл: ${activeCustom.substringAfterLast('\\').substringAfterLast('/')}", color = palette.accent, fontSize = 10.5.sp)
+                Text("Сброс", color = palette.statusDnd, fontSize = 10.5.sp, modifier = Modifier.clickable {
+                    store.updateSoundSettings {
+                        when (targetEvent) {
+                            SoundEffect.INCOMING_UH_OH -> it.copy(incomingCustomWav = null)
+                            SoundEffect.OUTGOING_SEND -> it.copy(outgoingCustomWav = null)
+                            SoundEffect.BUDDY_ONLINE -> it.copy(onlineCustomWav = null)
+                        }
+                    }
+                })
+            }
+        }
+
+        Text("Библиотека звуков (Lyria + CC0 — клик сразу проигрывает и выбирает):", color = palette.textSecondary, fontSize = 10.5.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            state.soundLibrary.forEach { item ->
+                val selected = activeCustom == null && activeId == item.id
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (selected) palette.accentSoft else palette.surface)
+                        .border(1.dp, if (selected) palette.accent else palette.border, RoundedCornerShape(9.dp))
+                        .clickable {
+                            store.updateSoundSettings {
+                                when (targetEvent) {
+                                    SoundEffect.INCOMING_UH_OH -> it.copy(incomingSoundId = item.id, incomingCustomWav = null)
+                                    SoundEffect.OUTGOING_SEND -> it.copy(outgoingSoundId = item.id, outgoingCustomWav = null)
+                                    SoundEffect.BUDDY_ONLINE -> it.copy(onlineSoundId = item.id, onlineCustomWav = null)
+                                }
+                            }
+                            store.previewSoundPreset(item.id)
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(item.label, color = if (selected) palette.accent else palette.textPrimary, fontSize = 11.5.sp)
+                    Text(if (selected) "✓ Выбран" else "▶", color = if (selected) palette.accent else palette.textSecondary, fontSize = 11.sp)
+                }
             }
         }
     }

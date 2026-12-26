@@ -56,6 +56,8 @@ fun SettingsAndLabModal(
     store: MessengerStore,
     avatarLoader: (String) -> ImageBitmap? = { null },
     onPickAvatarFile: ((String) -> Unit) -> Unit = {},
+    onPickWavFile: ((String) -> Unit) -> Unit = {},
+    onPickKolobokFolder: ((String) -> Unit) -> Unit = {},
 ) {
     val palette = LocalJimmColors.current
     var section by remember { mutableStateOf("profile") }
@@ -125,8 +127,8 @@ fun SettingsAndLabModal(
                     when (section) {
                         "profile" -> SettingsProfileTab(state, store, avatarLoader, onPickAvatarFile)
                         "accounts" -> SettingsAccountsTab(state, store)
-                        "design" -> SettingsDesignTab(state, store)
-                        "sound" -> SettingsSoundTab(state, store)
+                        "design" -> SettingsDesignTab(state, store, onPickKolobokFolder)
+                        "sound" -> SettingsSoundTab(state, store, onPickWavFile)
                         "privacy" -> SettingsPrivacyTab(state, store)
                         "folders" -> SettingsFoldersAndLabTab(isLab = false, state = state, store = store)
                         else -> SettingsFoldersAndLabTab(isLab = true, state = state, store = store)
