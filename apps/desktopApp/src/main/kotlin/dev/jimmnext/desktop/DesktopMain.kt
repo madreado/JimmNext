@@ -1,10 +1,9 @@
 package dev.jimmnext.desktop
 
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
@@ -124,10 +124,13 @@ fun main() = application {
         }
     }
 
+    val appIconBitmap = remember { loadResourceImageBitmap("/jimmnext_icon.png") }
+
     Window(
         onCloseRequest = ::exitApplication,
         state = windowState,
         title = "JimmNext — Neo-Jimm Pro",
+        icon = appIconBitmap?.let { BitmapPainter(it) },
         undecorated = true,
     ) {
         val state by store.state.collectAsState()
@@ -154,6 +157,7 @@ fun main() = application {
             ) {
                 // Единая бесшовная шапка окна в стиле Neo-Jimm Pro
                 UnifiedTitleBar(
+                    appIcon = appIconBitmap,
                     isMaximized = windowState.placement == WindowPlacement.Maximized,
                     subtitle = if (state.isLoggedIn) "${state.selfUin} · ${state.selfServerLabel}" else "OSCAR TLS Client",
                     onMinimize = { windowState.isMinimized = true },
@@ -197,9 +201,9 @@ fun main() = application {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun WindowScope.UnifiedTitleBar(
+    appIcon: ImageBitmap?,
     isMaximized: Boolean,
     subtitle: String,
     onMinimize: () -> Unit,
@@ -210,25 +214,28 @@ private fun WindowScope.UnifiedTitleBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(34.dp)
+            .height(36.dp)
             .background(palette.background)
-            .padding(start = 12.dp, end = 6.dp),
+            .padding(start = 10.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        WindowDraggableArea(modifier = Modifier.weight(1f).height(34.dp)) {
+        // Без combinedClickable внутри — WindowDraggableArea теперь перетаскивает окно свободно!
+        WindowDraggableArea(modifier = Modifier.weight(1f).height(36.dp)) {
             Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .combinedClickable(onClick = {}, onDoubleClick = onToggleMaximize),
+                modifier = Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(
-                    modifier = Modifier.size(18.dp).clip(RoundedCornerShape(6.dp)).background(palette.accentSoft),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("✿", color = palette.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                if (appIcon != null) {
+                    Image(bitmap = appIcon, contentDescription = "JimmNext", modifier = Modifier.size(20.dp))
+                } else {
+                    Box(
+                        modifier = Modifier.size(18.dp).clip(RoundedCornerShape(6.dp)).background(palette.accentSoft),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("✿", color = palette.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
                 Text("JimmNext", color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text("· $subtitle", color = palette.textSecondary, fontSize = 11.sp)
@@ -284,5 +291,10 @@ private fun pickFile(title: String, pattern: String, onSelected: (String) -> Uni
 
 private fun loadLocalImageBitmap(path: String): ImageBitmap? = runCatching {
     val bytes = File(path).readBytes()
+    SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
+}.getOrNull()
+
+private fun loadResourceImageBitmap(resourcePath: String): ImageBitmap? = runCatching {
+    val bytes = DesktopSoundEngine::class.java.getResourceAsStream(resourcePath)?.use { it.readBytes() } ?: return null
     SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
 }.getOrNull()

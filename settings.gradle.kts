@@ -24,8 +24,9 @@ include(
     ":ui:designsystem",
     ":ui:shared-ui",
     ":apps:desktopApp",
+    ":apps:androidApp",
     ":tools:oscar-cli",
 )
 
-// Следующие модули Этапа 2+:
-// include(":core:data", ":apps:androidApp")
+// Следующий модуль:
+// include(":core:data")

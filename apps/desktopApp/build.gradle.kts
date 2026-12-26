@@ -29,6 +29,9 @@ compose.desktop {
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "JimmNext"
             packageVersion = "1.0.0"
+            windows {
+                iconFile.set(project.file("icons/jimmnext.ico"))
+            }
         }
     }
 }
