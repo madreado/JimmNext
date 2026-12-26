@@ -78,8 +78,9 @@ data class JimmMetrics(
     val density: JimmDensityMode = JimmDensityMode.COMPACT,
     val showProtocolBadges: Boolean = true,
     val protocolBadgeStyle: ProtocolBadgeStyle = ProtocolBadgeStyle.DOT,
-    val kolobokSizeDp: Int = 34,
+    val kolobokSizeDp: Int = 36,
     val animateKoloboks: Boolean = true,
+    val instantSendSmileys: Boolean = true,
     val reducedMotion: Boolean = false,
 )
 

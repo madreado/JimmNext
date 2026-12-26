@@ -104,6 +104,7 @@ internal fun SettingsDesignTab(
             }
         }
         SettingSwitchRow("Тёмная тема", state.darkTheme) { store.setThemeStyle(state.visualStyle, it) }
+        SettingSwitchRow("Отправлять Колобки и эмодзи сразу по клику", state.metrics.instantSendSmileys) { store.toggleInstantSendSmileys() }
         SettingSwitchRow("Анимация Колобков", state.metrics.animateKoloboks) { store.toggleKolobokAnimation() }
         SettingSwitchRow("Уменьшить анимацию (Reduced Motion)", state.metrics.reducedMotion) { store.toggleReducedMotion() }
     }

@@ -34,26 +34,9 @@ data class DecodedAnimation(
 object DesktopKolobokEngine {
     private val cache = ConcurrentHashMap<String, DecodedAnimation>()
 
-    private val resourceFileNames: Map<KolobokKind, String> = mapOf(
-        KolobokKind.SMILE to "smile",
-        KolobokKind.WINK to "wink",
-        KolobokKind.LAUGH to "laugh",
-        KolobokKind.COOL to "cool",
-        KolobokKind.SURPRISED to "surprised",
-        KolobokKind.THUMBS_UP to "thumbs_up",
-        KolobokKind.COFFEE to "coffee",
-        KolobokKind.LOVE to "love",
-        KolobokKind.CRY to "cry",
-        KolobokKind.ANGRY to "angry",
-        KolobokKind.TONGUE to "tongue",
-        KolobokKind.ANGEL to "angel",
-        KolobokKind.THINK to "think",
-        KolobokKind.PARTY to "party",
-        KolobokKind.FIRE to "fire",
-        KolobokKind.HEART to "heart",
-        KolobokKind.ROFL to "rofl",
-        KolobokKind.SLEEP to "sleep",
-    )
+    private val resourceFileNames: Map<KolobokKind, String> = KolobokKind.entries.associateWith {
+        it.name.lowercase()
+    }
 
     // Альтернативные имена файлов в классических паках Колобков (kolobok.us / QIP)
     private val classicAliases: Map<KolobokKind, List<String>> = mapOf(

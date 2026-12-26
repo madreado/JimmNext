@@ -234,4 +234,5 @@ interface ProtocolAdapter {
     suspend fun disconnect()
     suspend fun send(message: OutboundMessage): Result<ClientMessageId>
     suspend fun sendTyping(peer: PeerId, isTyping: Boolean)
+    suspend fun setStatus(statusCode: String) {}
 }

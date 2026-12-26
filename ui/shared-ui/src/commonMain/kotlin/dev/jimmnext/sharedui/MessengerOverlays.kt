@@ -150,24 +150,35 @@ private val CLASSIC_X_STATUSES = listOf(
     "👻 Невидимка", "🔥 Проект", "⚡ Доступен", "🚫 Нет",
 )
 
+private val MAIN_OSCAR_STATUSES = listOf(
+    "ONLINE" to "🟢 В сети",
+    "FREE_FOR_CHAT" to "💬 Поболтать",
+    "AWAY" to "🟡 Отошёл",
+    "OCCUPIED" to "🟠 Занят",
+    "DND" to "🔴 Не беспок.",
+    "INVISIBLE" to "🟣 Невидимый",
+)
+
 @Composable
 fun PresenceQuickModal(
-    current: String,
-    onPick: (String) -> Unit,
+    currentMainStatus: String,
+    currentXStatus: String,
+    onPickMainStatus: (String) -> Unit,
+    onPickXStatus: (String) -> Unit,
     onClose: () -> Unit,
 ) {
     val palette = LocalJimmColors.current
     var customNote by remember { mutableStateOf("") }
-    var selectedBase by remember { mutableStateOf(current) }
+    var selectedBase by remember { mutableStateOf(currentXStatus) }
 
     Box(
-        modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.48f)).clickable(onClick = onClose),
+        modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.50f)).clickable(onClick = onClose),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier
-                .widthIn(max = 420.dp)
-                .fillMaxWidth(0.92f)
+                .widthIn(max = 480.dp)
+                .fillMaxWidth(0.94f)
                 .clip(RoundedCornerShape(22.dp))
                 .background(palette.background)
                 .border(1.dp, palette.border, RoundedCornerShape(22.dp))
@@ -176,28 +187,49 @@ fun PresenceQuickModal(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("X-статус (32 классических Jimm/ICQ)", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text("✕", color = palette.textSecondary, fontSize = 13.sp, modifier = Modifier.clickable(onClick = onClose).padding(4.dp))
+                Text("Статус и X-статус", color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("✕", color = palette.textSecondary, fontSize = 14.sp, modifier = Modifier.clickable(onClick = onClose).padding(4.dp))
             }
 
-            LazyColumn(modifier = Modifier.fillMaxWidth().height(235.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("Основной статус (отправляется на сервер OSCAR)", color = palette.textSecondary, fontSize = 11.5.sp)
+            MAIN_OSCAR_STATUSES.chunked(3).forEach { row ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { (code, label) ->
+                        val on = currentMainStatus.equals(code, ignoreCase = true)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(if (on) palette.accentSoft else palette.surface)
+                                .border(1.dp, if (on) palette.accent else palette.border, RoundedCornerShape(11.dp))
+                                .clickable { onPickMainStatus(code) }
+                                .padding(horizontal = 9.dp, vertical = 9.dp),
+                        ) {
+                            Text(label, color = if (on) palette.accent else palette.textPrimary, fontSize = 12.5.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+
+            Text("X-статус (32 классических Jimm/ICQ)", color = palette.textSecondary, fontSize = 11.5.sp)
+            LazyColumn(modifier = Modifier.fillMaxWidth().height(230.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(CLASSIC_X_STATUSES.chunked(3)) { row ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         row.forEach { status ->
                             val on = status == selectedBase
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(11.dp))
                                     .background(if (on) palette.accentSoft else palette.surface)
-                                    .border(1.dp, if (on) palette.accent else palette.border, RoundedCornerShape(10.dp))
+                                    .border(1.dp, if (on) palette.accent else palette.border, RoundedCornerShape(11.dp))
                                     .clickable {
                                         selectedBase = status
-                                        if (customNote.isBlank()) onPick(status)
+                                        if (customNote.isBlank()) onPickXStatus(status)
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    .padding(horizontal = 10.dp, vertical = 9.dp),
                             ) {
-                                Text(status, color = if (on) palette.accent else palette.textPrimary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(status, color = if (on) palette.accent else palette.textPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -216,11 +248,11 @@ fun PresenceQuickModal(
                 Button(
                     onClick = {
                         val icon = selectedBase.substringBefore(" ")
-                        onPick(if (customNote.isNotBlank()) "$icon ${customNote.trim()}" else selectedBase)
+                        onPickXStatus(if (customNote.isNotBlank()) "$icon ${customNote.trim()}" else selectedBase)
                     },
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color(0xFF04210F)),
-                ) { Text("ОК", fontWeight = FontWeight.SemiBold, fontSize = 12.sp) }
+                ) { Text("ОК", fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp) }
             }
         }
     }

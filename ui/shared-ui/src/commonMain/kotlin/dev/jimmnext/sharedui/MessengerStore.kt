@@ -148,6 +148,7 @@ data class MessengerUiState(
     val isConnecting: Boolean = false,
     val selfUin: String = "900900",
     val selfServerLabel: String = "TLS · icq.jimm.online:5193",
+    val selfMainStatus: String = "ONLINE",
     val selfXStatus: String = "☕ Кофе",
     val selfProfile: SelfProfileUi = SelfProfileUi(),
     val savedAccounts: List<SavedAccountUi> = emptyList(),
@@ -390,6 +391,14 @@ class MessengerStore(
     fun toggleSettingsModal(show: Boolean) = _state.update { it.copy(showSettingsModal = show) }
     fun togglePresenceSheet(show: Boolean) = _state.update { it.copy(showPresenceSheet = show) }
     fun setSelfXStatus(label: String) = _state.update { it.copy(selfXStatus = label, showPresenceSheet = false) }
+    fun setSelfMainStatus(code: String) {
+        _state.update { it.copy(selfMainStatus = code) }
+        val live = adapter
+        if (live != null && !_state.value.isDemoMode) {
+            scope.launch { live.setStatus(code) }
+            appendLabLine("→ SET_STATUS $code")
+        }
+    }
     fun switchActiveContactRoute(routeIndex: Int) = _state.update { st ->
         val id = st.activeContactId ?: return@update st
         st.copy(contacts = st.contacts.map { c ->
@@ -533,6 +542,7 @@ class MessengerStore(
     }
     fun setKolobokSize(dp: Int) = _state.update { it.copy(metrics = it.metrics.copy(kolobokSizeDp = dp.coerceIn(22, 52))) }
     fun toggleKolobokAnimation() = _state.update { it.copy(metrics = it.metrics.copy(animateKoloboks = !it.metrics.animateKoloboks)) }
+    fun toggleInstantSendSmileys() = _state.update { it.copy(metrics = it.metrics.copy(instantSendSmileys = !it.metrics.instantSendSmileys)) }
     fun toggleProtocolBadges() = _state.update { it.copy(metrics = it.metrics.copy(showProtocolBadges = !it.metrics.showProtocolBadges)) }
     fun toggleReducedMotion() = _state.update { it.copy(metrics = it.metrics.copy(reducedMotion = !it.metrics.reducedMotion)) }
 
@@ -551,6 +561,39 @@ class MessengerStore(
                 SoundEffect.BUDDY_ONLINE -> s.onlineSoundId to s.onlineCustomWav
             }
             soundPlayer(id, path, (s.volumePercent / 100f).coerceIn(0f, 1f))
+        }
+    }
+
+    fun applyInitialSnapshot(transform: (MessengerUiState) -> MessengerUiState) {
+        _state.update(transform)
+    }
+
+    fun applyThemeAndPrefs(
+        selfUin: String,
+        selfXStatus: String,
+        selfProfile: SelfProfileUi,
+        visualStyle: JimmVisualStyle,
+        darkTheme: Boolean,
+        metrics: JimmMetrics,
+        soundSettings: SoundSettingsUi,
+        privacySettings: PrivacySettingsUi,
+        customKolobokDir: String?,
+        customFolders: List<FolderUi>,
+    ) {
+        _state.update { st ->
+            val mergedFolders = (st.folders + customFolders).distinctBy { it.id }
+            st.copy(
+                selfUin = selfUin.ifBlank { st.selfUin },
+                selfXStatus = selfXStatus.ifBlank { st.selfXStatus },
+                selfProfile = selfProfile,
+                visualStyle = visualStyle,
+                darkTheme = darkTheme,
+                metrics = metrics,
+                soundSettings = soundSettings,
+                privacySettings = privacySettings,
+                customKolobokDir = customKolobokDir,
+                folders = mergedFolders,
+            )
         }
     }
 

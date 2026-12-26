@@ -1,6 +1,19 @@
 package dev.jimmnext.sharedui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,7 +54,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
@@ -51,6 +66,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -63,6 +79,7 @@ import dev.jimmnext.designsystem.AnimatedKolobok
 import dev.jimmnext.designsystem.AvatarColors
 import dev.jimmnext.designsystem.ElasticFolderTabs
 import dev.jimmnext.designsystem.JimmAvatar
+import dev.jimmnext.designsystem.JimmMotion
 import dev.jimmnext.designsystem.JimmTheme
 import dev.jimmnext.designsystem.KolobokCatalog
 import dev.jimmnext.designsystem.LocalJimmColors
@@ -71,9 +88,6 @@ import dev.jimmnext.designsystem.ProtocolBadge
 import dev.jimmnext.designsystem.ProtocolBadgeStyle
 import dev.jimmnext.designsystem.jimmBubbleShape
 import dev.jimmnext.domain.ProtocolId
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.foundation.Image
-import androidx.compose.ui.layout.ContentScale
 
 @Composable
 fun JimmNextApp(
@@ -168,22 +182,33 @@ private fun MessengerShell(
             }
         }
 
-        if (state.showContactDrawer && activeContact != null) {
-            ContactInfoDrawer(
-                contact = activeContact,
-                folders = state.folders,
-                messages = state.messagesByContact[activeContact.id].orEmpty(),
-                isCompact = isCompact,
-                onSelectRoute = store::switchActiveContactRoute,
-                onToggleMute = { store.toggleMuteContact(activeContact.id) },
-                onTogglePin = { store.togglePinContact(activeContact.id) },
-                onMoveToFolder = { fid -> store.moveContactToFolder(activeContact.id, fid) },
-                onBan = { store.banContact(activeContact.id) },
-                onDelete = { store.deleteContact(activeContact.id) },
-                onClose = { store.toggleContactDrawer(false) },
-            )
+        val animDuration = if (state.metrics.reducedMotion) 1 else 210
+        AnimatedVisibility(
+            visible = state.showContactDrawer && activeContact != null,
+            enter = slideInHorizontally(tween(animDuration)) { it / 2 } + fadeIn(tween(animDuration)),
+            exit = slideOutHorizontally(tween(animDuration)) { it / 2 } + fadeOut(tween(animDuration)),
+        ) {
+            activeContact?.let { c ->
+                ContactInfoDrawer(
+                    contact = c,
+                    folders = state.folders,
+                    messages = state.messagesByContact[c.id].orEmpty(),
+                    isCompact = isCompact,
+                    onSelectRoute = store::switchActiveContactRoute,
+                    onToggleMute = { store.toggleMuteContact(c.id) },
+                    onTogglePin = { store.togglePinContact(c.id) },
+                    onMoveToFolder = { fid -> store.moveContactToFolder(c.id, fid) },
+                    onBan = { store.banContact(c.id) },
+                    onDelete = { store.deleteContact(c.id) },
+                    onClose = { store.toggleContactDrawer(false) },
+                )
+            }
         }
-        if (state.showSettingsModal) {
+        AnimatedVisibility(
+            visible = state.showSettingsModal,
+            enter = scaleIn(tween(animDuration), initialScale = 0.94f) + fadeIn(tween(animDuration)),
+            exit = scaleOut(tween(animDuration), targetScale = 0.96f) + fadeOut(tween(animDuration)),
+        ) {
             SettingsAndLabModal(
                 state = state,
                 store = store,
@@ -193,10 +218,16 @@ private fun MessengerShell(
                 onPickKolobokFolder = onPickKolobokFolder,
             )
         }
-        if (state.showPresenceSheet) {
+        AnimatedVisibility(
+            visible = state.showPresenceSheet,
+            enter = scaleIn(tween(animDuration), initialScale = 0.94f) + fadeIn(tween(animDuration)),
+            exit = scaleOut(tween(animDuration), targetScale = 0.96f) + fadeOut(tween(animDuration)),
+        ) {
             PresenceQuickModal(
-                current = state.selfXStatus,
-                onPick = store::setSelfXStatus,
+                currentMainStatus = state.selfMainStatus,
+                currentXStatus = state.selfXStatus,
+                onPickMainStatus = store::setSelfMainStatus,
+                onPickXStatus = store::setSelfXStatus,
                 onClose = { store.togglePresenceSheet(false) },
             )
         }
@@ -251,26 +282,38 @@ private fun SidebarPane(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (selfAvatarBitmap != null) {
-                    Image(
-                        bitmap = selfAvatarBitmap,
-                        contentDescription = "Мой аватар",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(34.dp).clip(CircleShape),
-                    )
+                    Box(modifier = Modifier.size(38.dp)) {
+                        Image(
+                            bitmap = selfAvatarBitmap,
+                            contentDescription = "Мой аватар",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.matchParentSize().clip(CircleShape),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(13.dp)
+                                .clip(CircleShape)
+                                .background(palette.background)
+                                .padding(1.5.dp)
+                                .clip(CircleShape)
+                                .background(statusColorFor(state.selfMainStatus, palette)),
+                        )
+                    }
                 } else {
                     JimmAvatar(
                         initials = (state.selfProfile.nickname.ifBlank { state.selfUin }).take(2),
                         avatarColors = AvatarColors(palette.accent, Color(0xFF0EA5E9)),
-                        statusColor = palette.statusOnline,
-                        size = 34.dp,
+                        statusColor = statusColorFor(state.selfMainStatus, palette),
+                        size = 38.dp,
                     )
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             state.selfProfile.nickname.ifBlank { state.selfUin },
                             color = palette.textPrimary,
-                            fontSize = 13.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -278,16 +321,17 @@ private fun SidebarPane(
                         Text(
                             state.selfXStatus,
                             color = palette.accent,
-                            fontSize = 10.sp,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(palette.accentSoft)
-                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
                         )
                     }
-                    Text(state.selfServerLabel, color = palette.textSecondary, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${statusLabelFor(state.selfMainStatus)} · ${state.selfServerLabel}", color = palette.textSecondary, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Box(
@@ -636,44 +680,50 @@ private fun ChatPane(
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
 
-        // Поиск внутри открытого диалога
-        if (showChatSearch) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(palette.background)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("🔍", fontSize = 12.sp)
-                BasicTextField(
-                    value = chatSearchQuery,
-                    onValueChange = { chatSearchQuery = it; searchHitPos = 0 },
-                    singleLine = true,
-                    textStyle = TextStyle(color = palette.textPrimary, fontSize = 12.sp),
-                    cursorBrush = SolidColor(palette.accent),
-                    modifier = Modifier.weight(1f),
-                    decorationBox = { inner ->
-                        if (chatSearchQuery.isEmpty()) Text("Поиск по сообщениям в чате...", color = palette.textSecondary, fontSize = 12.sp)
-                        inner()
-                    },
-                )
-                if (chatSearchQuery.isNotBlank()) {
-                    Text(
-                        if (matchingIndices.isEmpty()) "0" else "${searchHitPos.coerceIn(0, matchingIndices.lastIndex) + 1}/${matchingIndices.size}",
-                        color = palette.accent,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
+        // Поиск внутри открытого диалога (с плавной GPU-анимацией)
+        AnimatedVisibility(
+            visible = showChatSearch,
+            enter = expandVertically(tween(180)) + fadeIn(tween(160)),
+            exit = shrinkVertically(tween(160)) + fadeOut(tween(140)),
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(palette.background)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("🔍", fontSize = 12.sp)
+                    BasicTextField(
+                        value = chatSearchQuery,
+                        onValueChange = { chatSearchQuery = it; searchHitPos = 0 },
+                        singleLine = true,
+                        textStyle = TextStyle(color = palette.textPrimary, fontSize = 12.sp),
+                        cursorBrush = SolidColor(palette.accent),
+                        modifier = Modifier.weight(1f),
+                        decorationBox = { inner ->
+                            if (chatSearchQuery.isEmpty()) Text("Поиск по сообщениям в чате...", color = palette.textSecondary, fontSize = 12.sp)
+                            inner()
+                        },
                     )
-                    if (matchingIndices.size > 1) {
-                        Text("▲", color = palette.textPrimary, fontSize = 11.sp, modifier = Modifier.clickable { searchHitPos = (searchHitPos - 1 + matchingIndices.size) % matchingIndices.size }.padding(3.dp))
-                        Text("▼", color = palette.textPrimary, fontSize = 11.sp, modifier = Modifier.clickable { searchHitPos = (searchHitPos + 1) % matchingIndices.size }.padding(3.dp))
+                    if (chatSearchQuery.isNotBlank()) {
+                        Text(
+                            if (matchingIndices.isEmpty()) "0" else "${searchHitPos.coerceIn(0, matchingIndices.lastIndex) + 1}/${matchingIndices.size}",
+                            color = palette.accent,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                        if (matchingIndices.size > 1) {
+                            Text("▲", color = palette.textPrimary, fontSize = 11.sp, modifier = Modifier.clickable { searchHitPos = (searchHitPos - 1 + matchingIndices.size) % matchingIndices.size }.padding(3.dp))
+                            Text("▼", color = palette.textPrimary, fontSize = 11.sp, modifier = Modifier.clickable { searchHitPos = (searchHitPos + 1) % matchingIndices.size }.padding(3.dp))
+                        }
                     }
+                    Text("✕", color = palette.textSecondary, fontSize = 12.sp, modifier = Modifier.clickable { showChatSearch = false; chatSearchQuery = "" }.padding(3.dp))
                 }
-                Text("✕", color = palette.textSecondary, fontSize = 12.sp, modifier = Modifier.clickable { showChatSearch = false; chatSearchQuery = "" }.padding(3.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
         }
 
         // Панель мульти-выбора сообщений (появляется при выделении)
@@ -748,7 +798,25 @@ private fun ChatPane(
                 val kolobok = remember(msg.text) { KolobokCatalog.findByExactText(msg.text) }
                 val isSingleEmoji = remember(msg.text) { kolobok == null && msg.text.trim().length in 1..4 && msg.text.trim().none { it.isLetterOrDigit() } }
 
-                Column(modifier = Modifier.fillMaxWidth()) {
+                val enterProgress = remember(msg.uid) { Animatable(if (metrics.reducedMotion) 1f else 0f) }
+                LaunchedEffect(msg.uid) {
+                    if (enterProgress.value < 1f) {
+                        enterProgress.animateTo(1f, animationSpec = JimmMotion.snappySpring(metrics.reducedMotion))
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            val p = enterProgress.value
+                            alpha = p.coerceIn(0f, 1f)
+                            translationY = (1f - p) * 22f
+                            val sc = 0.93f + 0.07f * p
+                            scaleX = sc
+                            scaleY = sc
+                        },
+                ) {
                     if (showDateHeader) {
                         Box(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -909,18 +977,41 @@ private fun ChatPane(
             }
         }
 
-        // Выдвижная панель смайлов и классических Колобков ICQ
-        if (showSmileyPicker) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
-            SmileyPickerPanel(
-                selectedTab = smileyTab,
-                onSelectTab = { smileyTab = it },
-                onPick = { token -> draft = if (draft.isEmpty() || draft.endsWith(" ")) "$draft$token " else "$draft $token " },
-                onClose = { showSmileyPicker = false },
-            )
+        // Выдвижная панель 36 анимированных Колобков и Эмодзи (плавное GPU-раскрытие)
+        AnimatedVisibility(
+            visible = showSmileyPicker,
+            enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(170)) + fadeOut(tween(150)),
+        ) {
+            Column {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
+                SmileyPickerPanel(
+                    selectedTab = smileyTab,
+                    onSelectTab = { smileyTab = it },
+                    instantSend = metrics.instantSendSmileys,
+                    onPick = { token ->
+                        if (metrics.instantSendSmileys) {
+                            store.sendMessage(token)
+                        } else {
+                            draft = if (draft.isEmpty() || draft.endsWith(" ")) "$draft$token " else "$draft $token "
+                        }
+                    },
+                    onClose = { showSmileyPicker = false },
+                )
+            }
         }
 
-        // Composer
+        // Composer + пружинный морфинг кнопки отправки
+        val sendScale by animateFloatAsState(
+            targetValue = if (draft.isNotBlank()) 1.06f else 0.92f,
+            animationSpec = JimmMotion.snappySpring(metrics.reducedMotion),
+            label = "sendBtnScale",
+        )
+        val sendRot by animateFloatAsState(
+            targetValue = if (draft.isNotBlank()) 0f else -28f,
+            animationSpec = JimmMotion.snappySpring(metrics.reducedMotion),
+            label = "sendBtnRot",
+        )
         Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
         Row(
             modifier = Modifier.fillMaxWidth().background(palette.background).padding(horizontal = 10.dp, vertical = 7.dp),
@@ -964,14 +1055,19 @@ private fun ChatPane(
             Box(
                 modifier = Modifier
                     .size(34.dp)
+                    .graphicsLayer {
+                        scaleX = sendScale
+                        scaleY = sendScale
+                        rotationZ = sendRot
+                    }
                     .clip(CircleShape)
-                    .background(palette.accent)
+                    .background(if (draft.isNotBlank()) palette.accent else palette.surfaceVariant)
                     .clickable {
                         if (draft.isNotBlank()) { store.sendMessage(draft); draft = ""; showSmileyPicker = false }
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("↑", color = Color(0xFF04210F), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("↑", color = if (draft.isNotBlank()) Color(0xFF04210F) else palette.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -1018,12 +1114,13 @@ private val QUICK_EMOJIS = listOf(
 private fun SmileyPickerPanel(
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
+    instantSend: Boolean,
     onPick: (String) -> Unit,
     onClose: () -> Unit,
 ) {
     val palette = LocalJimmColors.current
     val metrics = LocalJimmMetrics.current
-    val pickerIconSize = metrics.kolobokSizeDp.coerceIn(26, 40).dp
+    val pickerIconSize = metrics.kolobokSizeDp.coerceIn(28, 42).dp
 
     Column(
         modifier = Modifier.fillMaxWidth().background(palette.background).padding(horizontal = 8.dp, vertical = 5.dp),
@@ -1034,8 +1131,8 @@ private fun SmileyPickerPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("Колобки (аним.)", "Эмодзи").forEachIndexed { idx, title ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                listOf("Колобки (${KolobokCatalog.all.size})", "Эмодзи").forEachIndexed { idx, title ->
                     val on = idx == selectedTab
                     Text(
                         title,
@@ -1049,40 +1146,49 @@ private fun SmileyPickerPanel(
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
+                Text(
+                    if (instantSend) "⚡ клик = сразу отправить" else "клик = вставить в текст",
+                    color = palette.textSecondary,
+                    fontSize = 10.sp,
+                )
             }
             Text("✕", color = palette.textSecondary, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onClose).padding(3.dp))
         }
 
         if (selectedTab == 0) {
-            KolobokCatalog.all.chunked(9).forEach { row ->
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    row.forEach { spec ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onPick(spec.code) }
-                                .padding(vertical = 3.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            AnimatedKolobok(kind = spec.kind, size = pickerIconSize)
+            LazyColumn(modifier = Modifier.fillMaxWidth().height(168.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                items(KolobokCatalog.all.chunked(9)) { row ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        row.forEach { spec ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onPick(spec.code) }
+                                    .padding(vertical = 3.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                AnimatedKolobok(kind = spec.kind, size = pickerIconSize)
+                            }
                         }
                     }
                 }
             }
         } else {
-            QUICK_EMOJIS.chunked(10).forEach { row ->
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    row.forEach { emoji ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onPick(emoji) }
-                                .padding(vertical = 3.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(emoji, fontSize = (metrics.kolobokSizeDp * 0.65f).coerceIn(18f, 28f).sp)
+            LazyColumn(modifier = Modifier.fillMaxWidth().height(140.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                items(QUICK_EMOJIS.chunked(10)) { row ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        row.forEach { emoji ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onPick(emoji) }
+                                    .padding(vertical = 3.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(emoji, fontSize = (metrics.kolobokSizeDp * 0.65f).coerceIn(18f, 28f).sp)
+                            }
                         }
                     }
                 }

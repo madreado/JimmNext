@@ -87,6 +87,11 @@ class OscarProtocolAdapter(
         runCatching { session.sendTyping(peer.rawAddress, state) }
     }
 
+    override suspend fun setStatus(statusCode: String) {
+        val status = runCatching { PresenceStatus.valueOf(statusCode.uppercase()) }.getOrDefault(PresenceStatus.ONLINE)
+        runCatching { session.setStatus(status) }
+    }
+
     suspend fun setPresence(status: PresenceStatus) {
         runCatching { session.setStatus(status) }
     }
